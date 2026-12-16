@@ -1,15 +1,16 @@
 
-import './App.css'
+import Users from "./Users";
+import "./App.css";
 
 function App() {
   const services = [
-    { name: 'AWS Lambda', description: 'Serverless Functions', status: 'Pending', icon: '⚡' },
-    { name: 'ECS Fargate', description: 'Private GraphQL Server', status: 'Pending', icon: '🐳' },
-    { name: 'Amazon RDS', description: 'PostgreSQL Database', status: 'Pending', icon: '🗄️' },
-    { name: 'API Gateway', description: 'GraphQL API Endpoint', status: 'Pending', icon: '🔗' },
-    { name: 'CloudFront + S3', description: 'Frontend Hosting', status: 'Pending', icon: '🌐' },
-    { name: 'GitHub Actions', description: 'CI/CD Pipeline', status: 'Pending', icon: '🚀' },
-  ]
+    { name: "AWS Lambda", description: "Serverless Functions", status: "Pending", icon: "⚡" },
+    { name: "ECS Fargate", description: "Private GraphQL Server", status: "Pending", icon: "🐳" },
+    { name: "Amazon RDS", description: "PostgreSQL Database", status: "Pending", icon: "🗄️" },
+    { name: "API Gateway", description: "GraphQL API Endpoint", status: "Pending", icon: "🔗" },
+    { name: "CloudFront + S3", description: "Frontend Hosting", status: "Pending", icon: "🌐" },
+    { name: "GitHub Actions", description: "CI/CD Pipeline", status: "Pending", icon: "🚀" },
+  ];
 
   return (
     <div className="app">
@@ -78,12 +79,17 @@ function App() {
           </div>
         </section>
 
+        {/* PostgreSQL Users from GraphQL API */}
+        <section className="users-section">
+          <Users />
+        </section>
+
         <footer>
           CloudOps GraphQL Assessment | Built with React + TypeScript
         </footer>
       </main>
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

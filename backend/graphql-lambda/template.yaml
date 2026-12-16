@@ -1,7 +1,7 @@
 
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: GraphQL Lambda API
+Description: GraphQL Lambda API with PostgreSQL Integration
 
 Globals:
   Function:
@@ -11,6 +11,15 @@ Globals:
       LogFormat: JSON
 
 Resources:
+  GraphqlApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: Prod
+      Cors:
+        AllowOrigin: "'http://localhost:5173'"
+        AllowMethods: "'GET,POST,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+
   HelloWorldFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -23,6 +32,7 @@ Resources:
         GraphQLApi:
           Type: Api
           Properties:
+            RestApiId: !Ref GraphqlApiGateway
             Path: /graphql
             Method: ANY
     Metadata:
@@ -37,4 +47,4 @@ Resources:
 Outputs:
   GraphQLApiUrl:
     Description: GraphQL API endpoint URL
-    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/Prod/graphql"
+    Value: !Sub "https://${GraphqlApiGateway}.execute-api.${AWS::Region}.${AWS::URLSuffix}/Prod/graphql"

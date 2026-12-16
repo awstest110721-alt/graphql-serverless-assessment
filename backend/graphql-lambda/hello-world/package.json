@@ -16,7 +16,8 @@
     "@apollo/server": "^5.5.4",
     "@as-integrations/aws-lambda": "^4.1.0",
     "esbuild": "^0.14.14",
-    "graphql": "^16.11.0"
+    "graphql": "^16.11.0",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@jest/globals": "^29.2.0",
