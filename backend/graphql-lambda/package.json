@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@apollo/server": "^6.0.0",
+    "graphql": "^17.1.0"
+  }
+}
