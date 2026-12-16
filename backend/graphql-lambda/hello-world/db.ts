@@ -1,12 +1,11 @@
-
 import { Pool } from "pg";
 
 export const pool = new Pool({
-  host: process.env.PGHOST || "host.docker.internal",
+  host: process.env.PGHOST,
   port: Number(process.env.PGPORT || 5432),
-  user: process.env.PGUSER || "graphql_user",
-  password: process.env.PGPASSWORD || "graphql_pass123",
-  database: process.env.PGDATABASE || "graphql_db",
+  user: process.env.PGUSER,
+  password: process.env.PGPASSWORD,
+  database: process.env.PGDATABASE,
   max: 1,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
