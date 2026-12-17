@@ -3,7 +3,6 @@ const express = require("express");
 const { graphqlHTTP } = require("express-graphql");
 const { buildSchema } = require("graphql");
 const { Pool } = require("pg");
-
 const {
   SecretsManagerClient,
   GetSecretValueCommand,
@@ -11,30 +10,18 @@ const {
 
 const app = express();
 
-const PORT = Number(process.env.PORT || 4000);
-const AWS_REGION = process.env.AWS_REGION || "ap-south-1";
-const SECRET_ARN = process.env.SECRET_ARN;
-
 const secretsClient = new SecretsManagerClient({
-  region: AWS_REGION,
+  region: process.env.AWS_REGION || "ap-south-1",
 });
 
 let pool;
 
 async function getPool() {
-  if (pool) {
-    return pool;
-  }
-
-  if (!SECRET_ARN) {
-    throw new Error("SECRET_ARN environment variable is missing");
-  }
-
-  console.log("Retrieving database credentials from Secrets Manager...");
+  if (pool) return pool;
 
   const response = await secretsClient.send(
     new GetSecretValueCommand({
-      SecretId: SECRET_ARN,
+      SecretId: process.env.SECRET_ARN,
     })
   );
 
@@ -44,10 +31,6 @@ async function getPool() {
 
   const secret = JSON.parse(response.SecretString);
 
-  if (!secret.host || !secret.username || !secret.password || !secret.dbname) {
-    throw new Error("Database secret is missing required fields");
-  }
-
   pool = new Pool({
     host: secret.host,
     port: Number(secret.port || 5432),
@@ -56,19 +39,12 @@ async function getPool() {
     database: secret.dbname,
     max: 5,
     connectionTimeoutMillis: 10000,
-    ssl: {
-      rejectUnauthorized: false,
-    },
-  });
-
-  pool.on("error", (error) => {
-    console.error("Unexpected PostgreSQL pool error:", error.message);
+    ssl: { rejectUnauthorized: false },
   });
 
   return pool;
 }
 
-// GraphQL schema
 const schema = buildSchema(`
   type User {
     id: ID!
@@ -88,7 +64,6 @@ const schema = buildSchema(`
   }
 `);
 
-// GraphQL resolvers
 const root = {
   message: () => "GraphQL server running on AWS ECS Fargate!",
 
@@ -118,7 +93,6 @@ const root = {
   },
 };
 
-// GraphQL endpoint
 app.use(
   "/graphql",
   graphqlHTTP({
@@ -128,39 +102,10 @@ app.use(
   })
 );
 
-// Application health endpoint
 app.get("/health", (req, res) => {
-  res.status(200).json({
-    status: "healthy",
-    service: "graphql-server",
-  });
+  res.status(200).send("OK");
 });
 
-// Start only after successful RDS connectivity test
-async function startServer() {
-  try {
-    console.log("Starting GraphQL ECS application...");
-
-    const db = await getPool();
-
-    console.log("Testing RDS PostgreSQL connectivity...");
-
-    await db.query("SELECT 1");
-
-    console.log("RDS PostgreSQL connection successful");
-
-    app.listen(PORT, "0.0.0.0", () => {
-      console.log(`GraphQL server running on port ${PORT}`);
-    });
-  } catch (error) {
-    console.error("RDS PostgreSQL connection failed:", error.message);
-
-    if (pool) {
-      await pool.end().catch(() => {});
-    }
-
-    process.exit(1);
-  }
-}
-
-startServer();
+app.listen(4000, "0.0.0.0", () => {
+  console.log("GraphQL server running on port 4000");
+});
