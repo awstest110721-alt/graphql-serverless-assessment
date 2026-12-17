@@ -16,14 +16,14 @@ Resources:
     Properties:
       StageName: Prod
       Cors:
-        AllowOrigin: "'http://graphql-serverless-frontend-157108548639.s3-website.ap-south-1.amazonaws.com'"
+        AllowOrigin: "'https://do5ys5ihd7k6g.cloudfront.net'"
         AllowMethods: "'GET,POST,OPTIONS'"
         AllowHeaders: "'Content-Type,Authorization'"
 
   HelloWorldFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName:  graphql-lambda-sam
+      FunctionName: graphql-lambda-sam
       CodeUri: hello-world/
       Handler: app.handler
       Runtime: nodejs22.x
