@@ -7,7 +7,7 @@ import {
 import { pool } from "./db";
 
 const FRONTEND_ORIGIN =
-  "http://graphql-serverless-frontend-157108548639.s3-website.ap-south-1.amazonaws.com";
+  "https://do5ys5ihd7k6g.cloudfront.net";
 
 const typeDefs = `#graphql
   type User {
