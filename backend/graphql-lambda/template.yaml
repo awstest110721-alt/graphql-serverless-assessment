@@ -5,7 +5,7 @@ Description: GraphQL Lambda API with PostgreSQL Integration
 
 Globals:
   Function:
-    Timeout: 15
+    Timeout: 30
     MemorySize: 256
     LoggingConfig:
       LogFormat: JSON
@@ -23,11 +23,32 @@ Resources:
   HelloWorldFunction:
     Type: AWS::Serverless::Function
     Properties:
+      FunctionName:  graphql-lambda-sam
       CodeUri: hello-world/
       Handler: app.handler
       Runtime: nodejs22.x
       Architectures:
         - x86_64
+
+      VpcConfig:
+        SecurityGroupIds:
+          - sg-0ebc90c9ad81393db
+        SubnetIds:
+          - subnet-0af4fc914f5d304ad
+          - subnet-00c65194df0f2044f
+
+      Environment:
+        Variables:
+          SECRET_ARN: arn:aws:secretsmanager:ap-south-1:157108548639:secret:db-secrete-ZBWGTB
+
+      Policies:
+        - AWSLambdaVPCAccessExecutionRole
+        - Statement:
+            - Effect: Allow
+              Action:
+                - secretsmanager:GetSecretValue
+              Resource: arn:aws:secretsmanager:ap-south-1:157108548639:secret:db-secrete-ZBWGTB
+
       Events:
         GraphQLApi:
           Type: Api
@@ -35,6 +56,7 @@ Resources:
             RestApiId: !Ref GraphqlApiGateway
             Path: /graphql
             Method: ANY
+
     Metadata:
       BuildMethod: esbuild
       BuildProperties:

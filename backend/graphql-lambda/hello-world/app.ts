@@ -25,24 +25,49 @@ const typeDefs = `#graphql
   }
 `;
 
+// Create the users table if it does not exist.
+const ensureUsersTable = async () => {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(100) NOT NULL,
+      email VARCHAR(255) UNIQUE NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+};
+
 const resolvers = {
   Query: {
     hello: () => "Hello from GraphQL Lambda!",
+
     health: () => "GraphQL API is healthy!",
+
     users: async () => {
+      await ensureUsersTable();
+
       const result = await pool.query(
         "SELECT id, name, email, created_at FROM users ORDER BY id"
       );
+
       return result.rows;
     },
   },
 
   Mutation: {
-    createUser: async (_: unknown, args: { name: string; email: string }) => {
+    createUser: async (
+      _: unknown,
+      args: { name: string; email: string }
+    ) => {
+      await ensureUsersTable();
+
       const result = await pool.query(
-        "INSERT INTO users (name, email) VALUES ($1, $2) RETURNING id, name, email, created_at",
+        `INSERT INTO users (name, email)
+         VALUES ($1, $2)
+         RETURNING id, name, email, created_at`,
         [args.name, args.email]
       );
+
       return result.rows[0];
     },
   },
