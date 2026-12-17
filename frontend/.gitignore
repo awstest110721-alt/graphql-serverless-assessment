@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+@"
+node_modules/
+.aws-sam/
+.env
+.env.*
+!.env.example
+"@ | Out-File -FilePath .gitignore -Encoding utf8

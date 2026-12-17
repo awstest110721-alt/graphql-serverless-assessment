@@ -6,6 +6,9 @@ import {
 } from "@as-integrations/aws-lambda";
 import { pool } from "./db";
 
+const FRONTEND_ORIGIN =
+  "http://graphql-serverless-frontend-157108548639.s3-website.ap-south-1.amazonaws.com";
+
 const typeDefs = `#graphql
   type User {
     id: ID!
@@ -25,7 +28,6 @@ const typeDefs = `#graphql
   }
 `;
 
-// Create the users table if it does not exist.
 const ensureUsersTable = async () => {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
@@ -76,6 +78,28 @@ const resolvers = {
 const server = new ApolloServer({
   typeDefs,
   resolvers,
+  plugins: [
+    {
+      async requestDidStart() {
+        return {
+          async willSendResponse({ response }) {
+            response.http.headers.set(
+              "Access-Control-Allow-Origin",
+              FRONTEND_ORIGIN
+            );
+            response.http.headers.set(
+              "Access-Control-Allow-Headers",
+              "Content-Type,Authorization"
+            );
+            response.http.headers.set(
+              "Access-Control-Allow-Methods",
+              "GET,POST,OPTIONS"
+            );
+          },
+        };
+      },
+    },
+  ],
 });
 
 export const handler = startServerAndCreateLambdaHandler(

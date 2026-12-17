@@ -1,5 +1,5 @@
 
-import Users from "./Users";
+import Users from "./users";
 import "./App.css";
 
 function App() {

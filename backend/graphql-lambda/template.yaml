@@ -16,7 +16,7 @@ Resources:
     Properties:
       StageName: Prod
       Cors:
-        AllowOrigin: "'http://localhost:5173'"
+        AllowOrigin: "'http://graphql-serverless-frontend-157108548639.s3-website.ap-south-1.amazonaws.com'"
         AllowMethods: "'GET,POST,OPTIONS'"
         AllowHeaders: "'Content-Type,Authorization'"
 

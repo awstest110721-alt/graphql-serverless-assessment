@@ -8,7 +8,7 @@ import "./index.css";
 
 const client = new ApolloClient({
   link: new HttpLink({
-    uri: "http://127.0.0.1:3000/graphql",
+    uri: "https://pwh3j39kja.execute-api.ap-south-1.amazonaws.com/Prod/graphql",
   }),
   cache: new InMemoryCache(),
 });
