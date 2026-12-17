@@ -10,28 +10,51 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: graphql-assessment-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    name: Build and Deploy Frontend and Backend
+    name: Build and Deploy Frontend, Lambda and ECS
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      AWS_REGION: ap-south-1
+
+      ECR_REGISTRY: 157108548639.dkr.ecr.ap-south-1.amazonaws.com
+      ECR_REPOSITORY: graphql-server
+
+      ECS_CLUSTER: graphql-cluster
+      ECS_SERVICE: graphql-server
+      ECS_TASK_FAMILY: graphql-cluster-taskdef
+      ECS_CONTAINER_NAME: graphql-server
 
     steps:
+      # --------------------------------
+      # 1. Checkout
+      # --------------------------------
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # AWS Authentication
+      # --------------------------------
+      # 2. AWS Authentication
+      # --------------------------------
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ap-south-1
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Verify AWS Identity
         run: aws sts get-caller-identity
 
-      # Frontend Deployment
-      - name: Setup Node.js for Frontend
+      # --------------------------------
+      # 3. Frontend Deployment to S3
+      # --------------------------------
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -48,9 +71,14 @@ jobs:
 
       - name: Deploy Frontend to S3
         run: |
-          aws s3 sync frontend/dist/ s3://graphql-serverless-frontend-157108548639/ --delete
+          aws s3 sync frontend/dist/ \
+            s3://graphql-serverless-frontend-157108548639/ \
+            --delete \
+            --region "$AWS_REGION"
 
-      # Backend Lambda Deployment
+      # --------------------------------
+      # 4. Backend Lambda Deployment
+      # --------------------------------
       - name: Setup SAM CLI
         uses: aws-actions/setup-sam@v2
 
@@ -63,9 +91,129 @@ jobs:
         run: |
           sam deploy \
             --stack-name graphql-serverless-stack \
-            --region ap-south-1 \
+            --region "$AWS_REGION" \
             --capabilities CAPABILITY_IAM \
             --resolve-s3 \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset
-            
+
+      # --------------------------------
+      # 5. Login to Amazon ECR
+      # --------------------------------
+      - name: Login to Amazon ECR
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login \
+              --username AWS \
+              --password-stdin "$ECR_REGISTRY"
+
+      # --------------------------------
+      # 6. Build Docker Image
+      # --------------------------------
+      - name: Build ECS Docker Image
+        working-directory: graphql-service
+        run: |
+          docker build \
+            -t "$ECR_REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA" \
+            -t "$ECR_REGISTRY/$ECR_REPOSITORY:latest" \
+            .
+
+      # --------------------------------
+      # 7. Push Docker Image to ECR
+      # --------------------------------
+      - name: Push Docker Image to ECR
+        run: |
+          docker push "$ECR_REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA"
+          docker push "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
+
+      # --------------------------------
+      # 8. Get Current ECS Task Definition
+      # --------------------------------
+      - name: Prepare ECS Task Definition
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition "$ECS_TASK_FAMILY" \
+            --region "$AWS_REGION" \
+            --query taskDefinition \
+            --output json > task-definition.json
+
+          IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA"
+
+          jq \
+            --arg container "$ECS_CONTAINER_NAME" \
+            --arg image "$IMAGE_URI" \
+            '
+            del(
+              .taskDefinitionArn,
+              .revision,
+              .status,
+              .requiresAttributes,
+              .compatibilities,
+              .registeredAt,
+              .registeredBy,
+              .deregisteredAt
+            )
+            |
+            if ([.containerDefinitions[] |
+                 select(.name == $container)] | length) != 1
+            then error("Expected ECS container was not found exactly once")
+            else
+              .containerDefinitions |= map(
+                if .name == $container
+                then .image = $image
+                else .
+                end
+              )
+            end
+            ' task-definition.json > rendered-task-definition.json
+
+      # --------------------------------
+      # 9. Register New ECS Revision
+      # --------------------------------
+      - name: Register New ECS Task Definition
+        id: register
+        run: |
+          TASK_DEF_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://rendered-task-definition.json \
+            --region "$AWS_REGION" \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "task-definition-arn=$TASK_DEF_ARN" >> "$GITHUB_OUTPUT"
+
+          echo "Registered Task Definition: $TASK_DEF_ARN"
+
+      # --------------------------------
+      # 10. Update ECS Service
+      # --------------------------------
+      - name: Deploy ECS Service
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "${{ steps.register.outputs.task-definition-arn }}" \
+            --region "$AWS_REGION"
+
+      # --------------------------------
+      # 11. Wait for ECS Stability
+      # --------------------------------
+      - name: Wait for ECS Deployment
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --region "$AWS_REGION"
+
+      # --------------------------------
+      # 12. Verify ECS Deployment
+      # --------------------------------
+      - name: Verify ECS Deployment
+        run: |
+          aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --region "$AWS_REGION" \
+            --query 'services[0].[status,taskDefinition,runningCount,desiredCount]' \
+            --output table
+
+          echo "Deployment completed successfully!"
