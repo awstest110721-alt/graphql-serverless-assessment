@@ -28,7 +28,6 @@ jobs:
           audience: sts.amazonaws.com
           role-session-name: GitHubActionsSession
           retry-max-attempts: 2
-          action-timeout-s: 30
 
       - name: Verify AWS Identity
         run: aws sts get-caller-identity
