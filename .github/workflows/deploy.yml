@@ -23,8 +23,15 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: arn:aws:iam::157108548639:role/graphql-github-actions-deploy-role
           aws-region: ap-south-1
+          audience: sts.amazonaws.com
+          role-session-name: GitHubActionsSession
+          retry-max-attempts: 2
+          action-timeout-s: 30
+
+      - name: Verify AWS Identity
+        run: aws sts get-caller-identity
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
