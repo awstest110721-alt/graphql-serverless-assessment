@@ -11,14 +11,15 @@ permissions:
   contents: read
 
 jobs:
-  frontend-deploy:
-    name: Build and Deploy Frontend
+  deploy:
+    name: Build and Deploy Frontend and Backend
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # AWS Authentication
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -29,14 +30,15 @@ jobs:
       - name: Verify AWS Identity
         run: aws sts get-caller-identity
 
-      - name: Setup Node.js
+      # Frontend Deployment
+      - name: Setup Node.js for Frontend
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install Dependencies
+      - name: Install Frontend Dependencies
         working-directory: frontend
         run: npm ci
 
@@ -47,3 +49,23 @@ jobs:
       - name: Deploy Frontend to S3
         run: |
           aws s3 sync frontend/dist/ s3://graphql-serverless-frontend-157108548639/ --delete
+
+      # Backend Lambda Deployment
+      - name: Setup SAM CLI
+        uses: aws-actions/setup-sam@v2
+
+      - name: Build Backend
+        working-directory: backend/graphql-lambda
+        run: sam build
+
+      - name: Deploy Backend to Lambda
+        working-directory: backend/graphql-lambda
+        run: |
+          sam deploy \
+            --stack-name graphql-serverless-stack \
+            --region ap-south-1 \
+            --capabilities CAPABILITY_IAM \
+            --resolve-s3 \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset
+            
