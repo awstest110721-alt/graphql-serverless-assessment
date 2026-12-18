@@ -38,7 +38,7 @@ function App() {
         </header>
 
         <section className="welcome">
-          <h2>Welcome to cloudOps Dashboard 👋</h2>
+          <h2>Welcome to Dayanithi Ravi 👋</h2>
           <p>Monitor and manage your AWS Serverless GraphQL infrastructure.</p>
         </section>
 
