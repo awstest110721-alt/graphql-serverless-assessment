@@ -77,7 +77,18 @@ jobs:
             --region "$AWS_REGION"
 
       # --------------------------------
-      # 4. Backend Lambda Deployment
+      # 4. CloudFront Cache Invalidation
+      # --------------------------------
+      - name: Invalidate CloudFront Cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+            --paths "/*"
+        env:
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
+
+      # --------------------------------
+      # 5. Backend Lambda Deployment
       # --------------------------------
       - name: Setup SAM CLI
         uses: aws-actions/setup-sam@v2
@@ -98,7 +109,7 @@ jobs:
             --no-fail-on-empty-changeset
 
       # --------------------------------
-      # 5. Login to Amazon ECR
+      # 6. Login to Amazon ECR
       # --------------------------------
       - name: Login to Amazon ECR
         run: |
@@ -108,7 +119,7 @@ jobs:
               --password-stdin "$ECR_REGISTRY"
 
       # --------------------------------
-      # 6. Build Docker Image
+      # 7. Build Docker Image
       # --------------------------------
       - name: Build ECS Docker Image
         working-directory: graphql-service
@@ -119,7 +130,7 @@ jobs:
             .
 
       # --------------------------------
-      # 7. Push Docker Image to ECR
+      # 8. Push Docker Image to ECR
       # --------------------------------
       - name: Push Docker Image to ECR
         run: |
@@ -127,7 +138,7 @@ jobs:
           docker push "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
 
       # --------------------------------
-      # 8. Get Current ECS Task Definition
+      # 9. Get Current ECS Task Definition
       # --------------------------------
       - name: Prepare ECS Task Definition
         run: |
@@ -168,7 +179,7 @@ jobs:
             ' task-definition.json > rendered-task-definition.json
 
       # --------------------------------
-      # 9. Register New ECS Revision
+      # 10. Register New ECS Revision
       # --------------------------------
       - name: Register New ECS Task Definition
         id: register
@@ -184,7 +195,7 @@ jobs:
           echo "Registered Task Definition: $TASK_DEF_ARN"
 
       # --------------------------------
-      # 10. Update ECS Service
+      # 11. Update ECS Service
       # --------------------------------
       - name: Deploy ECS Service
         run: |
@@ -195,7 +206,7 @@ jobs:
             --region "$AWS_REGION"
 
       # --------------------------------
-      # 11. Wait for ECS Stability
+      # 12. Wait for ECS Stability
       # --------------------------------
       - name: Wait for ECS Deployment
         run: |
@@ -205,7 +216,7 @@ jobs:
             --region "$AWS_REGION"
 
       # --------------------------------
-      # 12. Verify ECS Deployment
+      # 13. Verify ECS Deployment
       # --------------------------------
       - name: Verify ECS Deployment
         run: |
