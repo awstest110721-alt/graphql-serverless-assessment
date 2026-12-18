@@ -15,22 +15,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-
-  # ==========================================
-  # JOB 1 - FRONTEND DEPLOYMENT
-  # ==========================================
-  deploy-frontend:
-    name: Frontend - Build and Deploy
+  deploy:
+    name: Build and Deploy Frontend, Lambda and ECS
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
 
     env:
       AWS_REGION: ap-south-1
 
+      ECR_REGISTRY: 157108548639.dkr.ecr.ap-south-1.amazonaws.com
+      ECR_REPOSITORY: graphql-server
+
+      ECS_CLUSTER: graphql-cluster
+      ECS_SERVICE: graphql-server
+      ECS_TASK_FAMILY: graphql-cluster-taskdef
+      ECS_CONTAINER_NAME: graphql-server
+
     steps:
+      # --------------------------------
+      # 1. Checkout
+      # --------------------------------
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # --------------------------------
+      # 2. AWS Authentication
+      # --------------------------------
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -41,6 +51,9 @@ jobs:
       - name: Verify AWS Identity
         run: aws sts get-caller-identity
 
+      # --------------------------------
+      # 3. Frontend Deployment to S3
+      # --------------------------------
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -63,39 +76,20 @@ jobs:
             --delete \
             --region "$AWS_REGION"
 
+      # --------------------------------
+      # 4. CloudFront Cache Invalidation
+      # --------------------------------
       - name: Invalidate CloudFront Cache
-        env:
-          CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
         run: |
           aws cloudfront create-invalidation \
             --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
             --paths "/*"
+        env:
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
 
-  # ==========================================
-  # JOB 2 - LAMBDA DEPLOYMENT
-  # ==========================================
-  deploy-lambda:
-    name: Lambda - SAM Build and Deploy
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    env:
-      AWS_REGION: ap-south-1
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Verify AWS Identity
-        run: aws sts get-caller-identity
-
+      # --------------------------------
+      # 5. Backend Lambda Deployment
+      # --------------------------------
       - name: Setup SAM CLI
         uses: aws-actions/setup-sam@v2
 
@@ -114,39 +108,9 @@ jobs:
             --no-confirm-changeset \
             --no-fail-on-empty-changeset
 
-  # ==========================================
-  # JOB 3 - ECS DEPLOYMENT
-  # ==========================================
-  deploy-ecs:
-    name: ECS - Docker Build and Deploy
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    env:
-      AWS_REGION: ap-south-1
-
-      ECR_REGISTRY: 157108548639.dkr.ecr.ap-south-1.amazonaws.com
-      ECR_REPOSITORY: graphql-server
-
-      ECS_CLUSTER: graphql-cluster
-      ECS_SERVICE: graphql-server
-      ECS_TASK_FAMILY: graphql-cluster-taskdef
-      ECS_CONTAINER_NAME: graphql-server
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Verify AWS Identity
-        run: aws sts get-caller-identity
-
+      # --------------------------------
+      # 6. Login to Amazon ECR
+      # --------------------------------
       - name: Login to Amazon ECR
         run: |
           aws ecr get-login-password --region "$AWS_REGION" |
@@ -154,6 +118,9 @@ jobs:
               --username AWS \
               --password-stdin "$ECR_REGISTRY"
 
+      # --------------------------------
+      # 7. Build Docker Image
+      # --------------------------------
       - name: Build ECS Docker Image
         working-directory: graphql-service
         run: |
@@ -162,11 +129,17 @@ jobs:
             -t "$ECR_REGISTRY/$ECR_REPOSITORY:latest" \
             .
 
+      # --------------------------------
+      # 8. Push Docker Image to ECR
+      # --------------------------------
       - name: Push Docker Image to ECR
         run: |
           docker push "$ECR_REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA"
           docker push "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
 
+      # --------------------------------
+      # 9. Get Current ECS Task Definition
+      # --------------------------------
       - name: Prepare ECS Task Definition
         run: |
           aws ecs describe-task-definition \
@@ -205,6 +178,9 @@ jobs:
             end
             ' task-definition.json > rendered-task-definition.json
 
+      # --------------------------------
+      # 10. Register New ECS Revision
+      # --------------------------------
       - name: Register New ECS Task Definition
         id: register
         run: |
@@ -218,6 +194,9 @@ jobs:
 
           echo "Registered Task Definition: $TASK_DEF_ARN"
 
+      # --------------------------------
+      # 11. Update ECS Service
+      # --------------------------------
       - name: Deploy ECS Service
         run: |
           aws ecs update-service \
@@ -226,6 +205,9 @@ jobs:
             --task-definition "${{ steps.register.outputs.task-definition-arn }}" \
             --region "$AWS_REGION"
 
+      # --------------------------------
+      # 12. Wait for ECS Stability
+      # --------------------------------
       - name: Wait for ECS Deployment
         run: |
           aws ecs wait services-stable \
@@ -233,6 +215,9 @@ jobs:
             --services "$ECS_SERVICE" \
             --region "$AWS_REGION"
 
+      # --------------------------------
+      # 13. Verify ECS Deployment
+      # --------------------------------
       - name: Verify ECS Deployment
         run: |
           aws ecs describe-services \
@@ -242,46 +227,4 @@ jobs:
             --query 'services[0].[status,taskDefinition,runningCount,desiredCount]' \
             --output table
 
-          echo "ECS deployment completed successfully!"
-
-  # ==========================================
-  # JOB 4 - FINAL DEPLOYMENT SUMMARY
-  # ==========================================
-  deployment-summary:
-    name: Deployment Summary
-    runs-on: ubuntu-latest
-
-    needs:
-      - deploy-frontend
-      - deploy-lambda
-      - deploy-ecs
-
-    if: always()
-
-    steps:
-      - name: Display Deployment Results
-        env:
-          FRONTEND_RESULT: ${{ needs.deploy-frontend.result }}
-          LAMBDA_RESULT: ${{ needs.deploy-lambda.result }}
-          ECS_RESULT: ${{ needs.deploy-ecs.result }}
-        run: |
-          echo "================================="
-          echo " GRAPHQL CI/CD DEPLOYMENT REPORT"
-          echo "================================="
-
-          echo "Frontend Deployment: $FRONTEND_RESULT"
-          echo "Lambda Deployment:   $LAMBDA_RESULT"
-          echo "ECS Deployment:      $ECS_RESULT"
-
-          if [ "$FRONTEND_RESULT" = "success" ] && \
-             [ "$LAMBDA_RESULT" = "success" ] && \
-             [ "$ECS_RESULT" = "success" ]; then
-            echo "================================="
-            echo "ALL DEPLOYMENTS SUCCESSFUL"
-            echo "================================="
-          else
-            echo "================================="
-            echo "ONE OR MORE DEPLOYMENTS FAILED"
-            echo "================================="
-            exit 1
-          fi
+          echo "Deployment completed successfully!"
