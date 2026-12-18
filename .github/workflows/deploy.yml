@@ -21,19 +21,15 @@ jobs:
     timeout-minutes: 45
 
     env:
-      AWS_REGION: ${{ vars.AWS_REGION }}
-      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_REGION: ap-south-1
 
-      ECR_REGISTRY: ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
-      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      ECR_REGISTRY: 157108548639.dkr.ecr.ap-south-1.amazonaws.com
+      ECR_REPOSITORY: graphql-server
 
-      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
-      ECS_TASK_FAMILY: ${{ vars.ECS_TASK_FAMILY }}
-      ECS_CONTAINER_NAME: ${{ vars.ECS_CONTAINER_NAME }}
-
-      S3_BUCKET: ${{ vars.S3_BUCKET }}
-      CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+      ECS_CLUSTER: graphql-cluster
+      ECS_SERVICE: graphql-server
+      ECS_TASK_FAMILY: graphql-cluster-taskdef
+      ECS_CONTAINER_NAME: graphql-server
 
     steps:
       # --------------------------------
@@ -76,7 +72,7 @@ jobs:
       - name: Deploy Frontend to S3
         run: |
           aws s3 sync frontend/dist/ \
-            "s3://$S3_BUCKET/" \
+            s3://graphql-serverless-frontend-157108548639/ \
             --delete \
             --region "$AWS_REGION"
 
@@ -88,6 +84,8 @@ jobs:
           aws cloudfront create-invalidation \
             --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
             --paths "/*"
+        env:
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID }}
 
       # --------------------------------
       # 5. Backend Lambda Deployment
